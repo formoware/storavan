@@ -1,4 +1,5 @@
 # Collects new readings every day and publishes the page on GitHub Pages.
+# While the project is private, it only collects.
 name: Update and publish
 
 on:
@@ -21,9 +22,8 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.publish.outputs.page_url }}
+    outputs:
+      private: ${{ steps.visibility.outputs.private }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -43,6 +43,24 @@ jobs:
             git commit -m "Add new water level readings" storavan.csv
             git push
           fi
+
+      - name: Check if the project is public
+        id: visibility
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "private=$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: update
+    if: needs.update.outputs.private == 'false'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
 
       - name: Gather the page's files
         run: |
