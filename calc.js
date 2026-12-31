@@ -4,9 +4,7 @@
 const STABLE_CM = 1;           // a change up to and including this counts as stable
 const MAX_GAP_LINE = 45;       // yearly lines break where readings are further apart (days)
 const MAX_GAP_BAND = 120;      // the same, for the shaded band
-const BAND_CM_PER_DAY = 5;     // the band's edges change at most 10 cm in two days
-const BAND_FILL_DAYS = 9;      // slits in the band narrower than about twice this are filled
-const BAND_ROUND_DAYS = 8;     // how softly the corners are rounded (at most BAND_FILL_DAYS)
+const BAND_ROUND_DAYS = 12;    // how softly the band's corners are rounded; lower follows the lines more closely
 
 const DAY = 86400000;
 const toTime = iso => Date.parse(iso + "T00:00:00Z");
@@ -40,6 +38,13 @@ function change(readings, offsets) {
   return null;
 }
 
+// The level falls until about 1 May and then rises quickly. A straight line across
+// that turn would be far from the real level, so long gaps there are never filled.
+function crossesSpringLow(from, to) {
+  const year = to.slice(0, 4);
+  return from < `${year}-05-01` && to > `${year}-05-15`;
+}
+
 // Level for every day, by year: { 2024: [ {level, measured} or undefined, ... ] }.
 // Days between two readings are filled with a straight line, unless the gap is too long.
 function dailyLevels(readings, maxGap) {
@@ -53,7 +58,7 @@ function dailyLevels(readings, maxGap) {
     const next = readings[i + 1];
     if (!next) return;
     const gap = Math.round((toTime(next.date) - toTime(r.date)) / DAY);
-    if (gap > maxGap) return;
+    if (gap > maxGap || (gap > MAX_GAP_LINE && crossesSpringLow(r.date, next.date))) return;
     for (let d = 1; d < gap; d++) {
       put(toIso(toTime(r.date) + d * DAY), r.level + (next.level - r.level) * d / gap, false);
     }
@@ -68,8 +73,9 @@ function dailyLevels(readings, maxGap) {
 }
 
 // Lowest and highest level for each day of the year, over all years before `currentYear`.
-// `low` and `high` are the smoothed edges to draw. Smoothing only goes outwards, so the
-// band always contains every real reading. `lowest` and `highest` are the exact values.
+// `low` and `high` are the smoothed edges to draw: each day is averaged with the days
+// around it, so sharp tips are cut slightly inside and dips are slightly filled.
+// `lowest` and `highest` are the exact values.
 function historicBand(readings, currentYear) {
   const years = dailyLevels(readings.filter(r => r.date < currentYear), MAX_GAP_BAND);
   const low = new Array(366).fill(Infinity);
@@ -80,36 +86,14 @@ function historicBand(readings, currentYear) {
       high[i] = Math.max(high[i], d.level);
     });
   }
-  const step = BAND_CM_PER_DAY / 100;
-  const at = (edge, i) => edge[(i + 366) % 366];                      // 31 Dec is next to 1 Jan
-  const spread = (edge, pick, days) => edge.map((_, i) => {           // most extreme value nearby
-    let value = edge[i];
-    for (let d = -days; d <= days; d++) value = pick(value, at(edge, i + d));
-    return value;
-  });
-  const average = (edge, days) => edge.map((_, i) => {                // nearby days count the most
+  const smooth = edge => edge.map((_, i) => {
     let sum = 0, total = 0;
-    for (let d = -days; d <= days; d++) {
-      const weight = 1 + Math.cos(Math.PI * d / (days + 1));
-      sum += weight * at(edge, i + d);
+    for (let d = -BAND_ROUND_DAYS; d <= BAND_ROUND_DAYS; d++) {
+      const weight = 1 + Math.cos(Math.PI * d / (BAND_ROUND_DAYS + 1));   // nearby days count the most
+      sum += weight * edge[(i + d + 366) % 366];                          // 31 Dec is next to 1 Jan
       total += weight;
     }
     return sum / total;
   });
-  const limitSlope = (edge, pick, sign) => edge.map((_, i) => {
-    let value = edge[i];
-    for (let j = 0; j < 366; j++) {
-      const apart = Math.min(Math.abs(i - j), 366 - Math.abs(i - j));
-      value = pick(value, edge[j] + sign * step * apart);
-    }
-    return value;
-  });
-  // Limit the slope, fill the slits, then round the corners.
-  const smooth = (edge, outwards, inwards, sign) => average(
-    spread(spread(limitSlope(edge, outwards, sign), outwards, BAND_FILL_DAYS),
-      inwards, BAND_FILL_DAYS - BAND_ROUND_DAYS), BAND_ROUND_DAYS);
-  return {
-    low: smooth(low, Math.min, Math.max, 1), high: smooth(high, Math.max, Math.min, -1),
-    lowest: low, highest: high,
-  };
+  return { low: smooth(low), high: smooth(high), lowest: low, highest: high };
 }
