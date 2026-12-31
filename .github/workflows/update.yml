@@ -1,0 +1,57 @@
+# Collects new readings every day and publishes the page on GitHub Pages.
+name: Update and publish
+
+on:
+  schedule:
+    # Times are in UTC. Swedish time is one hour later in winter, two in summer.
+    - cron: "23 10 * * *"
+    - cron: "41 15 * * *"   # second try, in case the first is skipped or too early
+  workflow_dispatch:         # the "Run workflow" button on GitHub
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: update-and-publish
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Collect new readings
+        id: collect
+        if: github.event_name != 'push'
+        run: python3 collect.py
+
+      - name: Save new readings
+        if: always() && steps.collect.outcome != 'skipped'
+        run: |
+          if ! git diff --quiet storavan.csv; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Add new water level readings" storavan.csv
+            git push
+          fi
+
+      - name: Gather the page's files
+        run: |
+          mkdir _site
+          cp index.html style.css calc.js app.js storavan.csv _site/
+
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: publish
+        uses: actions/deploy-pages@v5
