@@ -2,10 +2,10 @@
 // colors and sizes in style.css.
 
 const TEXT = {
-  up: "Rising", down: "Falling", stable: "Stable",
-  noData: "No reading",
-  months: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
-  band: "Lowest–highest, earlier years",
+  up: "Stiger", down: "Sjunker", stable: "Stabilt",
+  noData: "Mätvärde saknas",
+  months: ["jan", "feb", "mars", "apr", "maj", "juni", "juli", "aug", "sep", "okt", "nov", "dec"],
+  band: "Lägsta–högsta, tidigare år",
 };
 const ARROW = { up: "↑", down: "↓", stable: "→" };
 const LOWER_LIMIT = 418, UPPER_LIMIT = 420;
@@ -17,7 +17,8 @@ let readings, years, band, thisYear;
 let compared = [];                       // e.g. ["2025", null]: the place decides the color
 
 const longDate = iso => `${+iso.slice(8)} ${TEXT.months[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}`;
-const metres = level => level.toFixed(2);
+const comma = number => String(number).replace(".", ",");      // Swedish decimals: 419,14
+const metres = level => comma(level.toFixed(2));
 
 function el(name, attributes = {}, text) {
   const node = document.createElement(name);
@@ -37,8 +38,8 @@ function showFigures() {
   const latest = readings.at(-1);
   $("level").textContent = metres(latest.level);
   const age = Math.floor((Date.now() - toTime(latest.date)) / DAY);
-  $("updated").textContent = `Latest reading ${longDate(latest.date)}` +
-    (age > OLD_AFTER_DAYS ? ` – no new readings for ${age} days` : "");
+  $("updated").textContent = `Senaste mätvärde ${longDate(latest.date)}` +
+    (age > OLD_AFTER_DAYS ? ` – inga nya mätvärden på ${age} dagar` : "");
   $("updated").classList.toggle("old", age > OLD_AFTER_DAYS);
 
   for (const [id, offsets] of [["day", [1]], ["week", [7, 6, 8]]]) {
@@ -47,7 +48,7 @@ function showFigures() {
     const cm = Math.abs(c.cm);
     const sign = c.cm > 0 ? "+" : c.cm < 0 ? "−" : "";
     $(id).textContent = `${ARROW[c.direction]} ${TEXT[c.direction]}`;
-    $(id + "-note").textContent = `${sign}${cm} cm since ${longDate(c.from.date).slice(0, -5)}`;
+    $(id + "-note").textContent = `${sign}${comma(cm)} cm sedan ${longDate(c.from.date).slice(0, -5)}`;
   }
 }
 
@@ -96,7 +97,7 @@ function showYears() {
 
   const table = $("table");
   const head = el("tr");
-  head.append(el("th", {}, "Date"), el("th", {}, "Level (m)"));
+  head.append(el("th", {}, "Datum"), el("th", {}, "Nivå (m ö.h.)"));
   const shown = shownYears().map(s => s.year);
   table.replaceChildren(head, ...readings.filter(r => shown.includes(r.date.slice(0, 4))).reverse().map(r => {
     const row = el("tr");
@@ -115,7 +116,7 @@ function drawChart() {
 
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   box.replaceChildren(svg);
-  const label = `Water level through ${thisYear}, compared with earlier years. Use the arrow keys to read values.`;
+  const label = `Vattenståndet under ${thisYear}, jämfört med tidigare år. Använd piltangenterna för att läsa av värden.`;
   for (const [k, v] of Object.entries({ viewBox: `0 0 ${width} ${height}`, height, tabindex: 0, role: "img", "aria-label": label })) svg.setAttribute(k, v);
 
   // Shaded band
@@ -129,15 +130,15 @@ function drawChart() {
   for (const level of [418, 418.5, 419, 419.5, 420]) {
     const limit = level === LOWER_LIMIT || level === UPPER_LIMIT;
     svgEl(svg, "line", { class: limit ? "limit" : "gridline", x1: left, x2: width - right, y1: y(level), y2: y(level) });
-    svgEl(svg, "text", { x: left - 8, y: y(level) + 4, "text-anchor": "end" }, level.toFixed(1));
+    svgEl(svg, "text", { x: left - 8, y: y(level) + 4, "text-anchor": "end" }, comma(level.toFixed(1)));
   }
-  svgEl(svg, "text", { x: width - right, y: y(UPPER_LIMIT) - 7, "text-anchor": "end" }, "Upper limit 420 m");
-  svgEl(svg, "text", { x: width - right, y: y(LOWER_LIMIT) - 7, "text-anchor": "end" }, "Lower limit 418 m");
+  svgEl(svg, "text", { x: width - right, y: y(UPPER_LIMIT) - 7, "text-anchor": "end" }, "Övre gräns 420 m");
+  svgEl(svg, "text", { x: width - right, y: y(LOWER_LIMIT) - 7, "text-anchor": "end" }, "Nedre gräns 418 m");
 
   // Months
   TEXT.months.forEach((month, i) => {
     const start = dayOfYear(`2024-${String(i + 1).padStart(2, "0")}-01`);
-    svgEl(svg, "text", { x: x(start + 15), y: height - 9, "text-anchor": "middle" }, narrow ? month[0] : month);
+    svgEl(svg, "text", { x: x(start + 15), y: height - 9, "text-anchor": "middle" }, narrow ? month[0].toUpperCase() : month);
   });
 
   // Yearly lines, with this year on top
@@ -181,7 +182,7 @@ function drawChart() {
         const value = !d || d.filler ? "–" : (d.measured ? "" : "≈ ") + metres(d.level);
         return row(s.color, value, s.year);
       }),
-      row("var(--band)", `${metres(band.low[day])}–${metres(band.high[day])}`, "earlier years"));
+      row("var(--band)", `${metres(band.low[day])}–${metres(band.high[day])}`, "tidigare år"));
     tip.hidden = false;
     const gap = 12, w = tip.offsetWidth;
     const besideRight = x(day) + gap + w <= width;
@@ -217,7 +218,7 @@ async function start() {
     }).observe($("chart"));
   } catch (error) {
     console.error(error);
-    $("updated").textContent = "The water level data could not be loaded.";
+    $("updated").textContent = "Vattenståndet kunde inte laddas.";
   }
 }
 start();

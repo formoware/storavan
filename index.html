@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="sv">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <title>Storavan water level</title>
+  <title>Storavans vattenstånd</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -12,40 +12,40 @@
   <main>
     <header>
       <h1>Storavan</h1>
-      <p id="updated">Loading…</p>
+      <p id="updated">Laddar…</p>
     </header>
 
-    <section class="figures" aria-label="Current water level">
+    <section class="figures" aria-label="Aktuellt vattenstånd">
       <div class="current">
-        <h2>Water level</h2>
+        <h2>Vattenstånd</h2>
         <p class="value"><span id="level">–</span> <span class="unit">m</span></p>
-        <p class="note">above sea level (RH00)</p>
+        <p class="note">över havet (RH00)</p>
       </div>
       <div>
-        <h2>Since the day before</h2>
+        <h2>Sedan dagen innan</h2>
         <p class="value" id="day">–</p>
         <p class="note" id="day-note"></p>
       </div>
       <div>
-        <h2>Past week</h2>
+        <h2>Senaste veckan</h2>
         <p class="value" id="week">–</p>
         <p class="note" id="week-note"></p>
       </div>
     </section>
 
-    <section aria-label="Water level through the year">
-      <h2>Compare with earlier years <span class="hint">(up to two)</span></h2>
+    <section aria-label="Vattenståndet under året">
+      <h2>Jämför med tidigare år <span class="hint">(högst två)</span></h2>
       <div id="years" class="years"></div>
       <div id="chart" class="chart"></div>
       <div id="legend" class="legend"></div>
       <details>
-        <summary>Show readings as a table</summary>
+        <summary>Visa mätvärden som tabell</summary>
         <div class="table-wrap"><table id="table"></table></div>
       </details>
     </section>
 
     <footer>
-      Readings from <a href="https://www.skelleftealven.se/vattenstaand/">skelleftealven.se</a>
+      Mätvärden från <a href="https://www.skelleftealven.se/vattenstaand/">skelleftealven.se</a>
     </footer>
   </main>
   <script src="calc.js"></script>
