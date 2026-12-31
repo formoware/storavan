@@ -5,16 +5,18 @@ const TEXT = {
   up: "Stiger", down: "Sjunker", stable: "Stabilt",
   noData: "Mätvärde saknas",
   months: ["jan", "feb", "mars", "apr", "maj", "juni", "juli", "aug", "sep", "okt", "nov", "dec"],
+  many: "Valda tidigare år",
   band: "Lägsta–högsta, tidigare år",
 };
 const ARROW = { up: "↑", down: "↓", stable: "→" };
 const LOWER_LIMIT = 418, UPPER_LIMIT = 420;
-const MAX_COMPARED = 2;
+const COLORS = 7;                        // with more years than this, all get the same color
 const OLD_AFTER_DAYS = 5;
 
 const $ = id => document.getElementById(id);
 let readings, years, band, thisYear;
-let compared = [];                       // e.g. ["2025", null]: the place decides the color
+let compared = [];                       // e.g. ["2025", null, "2020"]: the place decides the color
+let highlight = () => {};                // set by drawChart: makes one year stand out
 
 const longDate = iso => `${+iso.slice(8)} ${TEXT.months[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}`;
 const comma = number => String(number).replace(".", ",");      // Swedish decimals: 419,14
@@ -55,34 +57,49 @@ function showFigures() {
 // The lines on show: this year first, then the chosen earlier years.
 function shownYears() {
   return [{ year: thisYear, color: "var(--this-year)", now: true },
-    ...compared.map((year, i) => ({ year, color: `var(--compare-${i + 1})` })).filter(s => s.year)];
+    ...compared.map((year, i) => ({ year, color: many() ? "var(--many)" : `var(--compare-${i + 1})` })).filter(s => s.year)];
 }
+const many = () => compared.filter(Boolean).length > COLORS;
 
 function chooseYear(year) {
   const place = compared.indexOf(year);
   if (place >= 0) compared[place] = null;
   else {
-    let free = compared.indexOf(null);
-    if (free < 0) free = compared.length < MAX_COMPARED ? compared.length : MAX_COMPARED - 1;
-    compared[free] = year;
+    const free = compared.indexOf(null);
+    compared[free < 0 ? compared.length : free] = year;
   }
+  // Back to few enough years for separate colors: move up those without one.
+  if (!many() && compared.length > COLORS) compared = compared.filter(Boolean);
+  update();
+}
+
+const earlierYears = () => Object.keys(years).filter(y => y < thisYear).reverse();
+function chooseAll() { compared = earlierYears(); update(); }
+function chooseNone() { compared = []; update(); }
+
+function update() {
   showYears();
   drawChart();
 }
 
 function showYears() {
   if (!$("years").children.length) {
-    for (const year of Object.keys(years).filter(y => y < thisYear).reverse()) {
+    for (const year of earlierYears()) {
       const button = el("button", { type: "button" }, year);
-      button.onclick = () => chooseYear(year);
+      button.onclick = () => { chooseYear(year); highlight(year); };
+      button.onpointerenter = button.onfocus = () => highlight(year);
+      button.onpointerleave = button.onblur = () => highlight(null);
       $("years").append(button);
     }
   }
   for (const button of $("years").children) {
     const place = compared.indexOf(button.textContent);
     button.setAttribute("aria-pressed", place >= 0);
-    button.style.setProperty("--key", place >= 0 ? `var(--compare-${place + 1})` : "transparent");
+    button.style.setProperty("--key", place < 0 ? "transparent" : many() ? "var(--many)" : `var(--compare-${place + 1})`);
   }
+  const chosen = compared.filter(Boolean).length;
+  $("all").disabled = chosen === earlierYears().length;
+  $("none").disabled = chosen === 0;
 
   const legendItem = (color, label, area) => {
     const item = el("span");
@@ -92,7 +109,9 @@ function showYears() {
     return item;
   };
   $("legend").replaceChildren(
-    ...shownYears().map(s => legendItem(s.color, s.year)),
+    ...(many()
+      ? [legendItem("var(--this-year)", thisYear), legendItem("var(--many)", TEXT.many)]
+      : shownYears().map(s => legendItem(s.color, s.year))),
     legendItem("var(--band)", TEXT.band, true));
 
   const table = $("table");
@@ -142,19 +161,31 @@ function drawChart() {
   });
 
   // Yearly lines, with this year on top
+  const groups = {};
   for (const s of shownYears().reverse()) {
+    const group = groups[s.year] = svgEl(svg, "g", s.now || !many() ? { style: `--key:${s.color}` } : { class: "many" });
+    if (s.now) group.classList.add("now");
     const days = years[s.year];
     let path = "", previous = false;
     for (let i = 0; i < 366; i++) {
       const d = days[i];
       if (d) path += `${previous ? "L" : "M"}${x(i).toFixed(1)},${y(d.level).toFixed(1)}`;
       if (d && !days[i - 1] && !days[i + 1]) {     // a lone reading
-        svgEl(svg, "circle", { class: "dot", cx: x(i), cy: y(d.level), r: 4, style: `--key:${s.color}` });
+        svgEl(group, "circle", { class: "dot", cx: x(i), cy: y(d.level), r: 4 });
       }
       previous = !!d;
     }
-    svgEl(svg, "path", { class: s.now ? "line now" : "line", d: path, style: `--key:${s.color}` });
+    svgEl(group, "path", { class: "line", d: path });
   }
+  let lit = null;
+  highlight = year => {
+    if (groups[lit]) groups[lit].classList.remove("lit");
+    lit = year !== thisYear && groups[year] ? year : null;
+    if (lit) {
+      groups[lit].classList.add("lit");
+      groups[thisYear].before(groups[lit]);          // on top of the other earlier years
+    }
+  };
   const latest = readings.at(-1), last = dayOfYear(latest.date);
   svgEl(svg, "circle", { class: "dot", cx: x(last), cy: y(latest.level), r: 6, style: "--key:var(--this-year)" });
   svgEl(svg, "text", { class: "end-label", x: x(last) + (last > 300 ? -10 : 10), y: y(latest.level) + 22,
@@ -165,8 +196,16 @@ function drawChart() {
   const tip = el("div", { class: "tooltip", hidden: "" });
   box.append(tip);
   let day = last;
-  const show = wanted => {
+  const show = (wanted, level) => {
     day = Math.max(0, Math.min(365, wanted));
+    // Highlight the year closest to the pointer.
+    const here = shownYears().filter(s => years[s.year][day] && !years[s.year][day].filler);
+    if (level != null) {
+      const distance = s => Math.abs(years[s.year][day].level - level);
+      highlight(here.length ? here.reduce((a, b) => distance(b) < distance(a) ? b : a).year : null);
+    }
+    // With many years, only list this year and the highlighted one.
+    const listed = shownYears().filter(s => !many() || s.now || s.year === lit);
     cross.setAttribute("x1", x(day)); cross.setAttribute("x2", x(day));
     cross.setAttribute("visibility", "visible");
     const row = (color, value, name) => {
@@ -177,10 +216,10 @@ function drawChart() {
     };
     tip.replaceChildren(
       el("div", { class: "date" }, longDate(toIso(toTime("2024-01-01") + day * DAY)).slice(0, -5)),
-      ...shownYears().map(s => {
+      ...listed.map(s => {
         const d = years[s.year][day];
         const value = !d || d.filler ? "–" : (d.measured ? "" : "≈ ") + metres(d.level);
-        return row(s.color, value, s.year);
+        return row(many() && !s.now ? "var(--many-lit)" : s.color, value, s.year);
       }),
       row("var(--band)", `${metres(band.low[day])}–${metres(band.high[day])}`, "tidigare år"));
     tip.hidden = false;
@@ -188,14 +227,25 @@ function drawChart() {
     const besideRight = x(day) + gap + w <= width;
     tip.style.left = Math.max(0, besideRight ? x(day) + gap : x(day) - gap - w) + "px";
   };
-  const hide = () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); };
-  svg.onpointermove = svg.onpointerdown = e =>
-    show(Math.round((e.clientX - svg.getBoundingClientRect().left - left) / (width - left - right) * 365));
+  const hide = () => { highlight(null); tip.hidden = true; cross.setAttribute("visibility", "hidden"); };
+  svg.onpointermove = svg.onpointerdown = e => {
+    const frame = svg.getBoundingClientRect();
+    show(Math.round((e.clientX - frame.left - left) / (width - left - right) * 365),
+      UPPER_LIMIT + 0.05 - (e.clientY - frame.top - top) / (height - top - bottom) * (UPPER_LIMIT - LOWER_LIMIT + 0.1));
+  };
   svg.onpointerleave = hide;
   svg.onblur = hide;
   svg.onkeydown = e => {
     const step = { ArrowLeft: -1, ArrowRight: 1, PageDown: -30, PageUp: 30 }[e.key];
     if (step) { e.preventDefault(); show(day + (tip.hidden ? 0 : step)); }
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") {       // step through the years
+      e.preventDefault();
+      const list = shownYears().filter(s => !s.now).map(s => s.year);
+      const move = e.key === "ArrowDown" ? 1 : -1;
+      const at = lit ? list.indexOf(lit) + move : move > 0 ? 0 : list.length - 1;
+      highlight(list[(at + list.length) % list.length]);
+      show(day);
+    }
     if (e.key === "Escape") hide();
   };
 }
@@ -208,10 +258,11 @@ async function start() {
     thisYear = readings.at(-1).date.slice(0, 4);
     years = dailyLevels(readings, MAX_GAP_LINE);
     band = historicBand(readings, thisYear);
-    compared = [Object.keys(years).filter(y => y < thisYear).at(-1)];
+    compared = earlierYears().slice(0, 1);
+    $("all").onclick = chooseAll;
+    $("none").onclick = chooseNone;
     showFigures();
-    showYears();
-    drawChart();
+    update();
     let width = $("chart").clientWidth;
     new ResizeObserver(() => {
       if ($("chart").clientWidth !== width) { width = $("chart").clientWidth; drawChart(); }
