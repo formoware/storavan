@@ -221,7 +221,7 @@ function drawChart() {
         const value = !d || d.filler ? "–" : (d.measured ? "" : "≈ ") + metres(d.level);
         return row(many() && !s.now ? "var(--many-lit)" : s.color, value, s.year);
       }),
-      row("var(--band)", `${metres(band.low[day])}–${metres(band.high[day])}`, "tidigare år"));
+      row("var(--band)", `${metres(band.lowest[day])}–${metres(band.highest[day])}`, "tidigare år"));
     tip.hidden = false;
     const gap = 12, w = tip.offsetWidth;
     const besideRight = x(day) + gap + w <= width;
