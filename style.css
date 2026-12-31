@@ -8,6 +8,7 @@
   --grid: #e7e7e7;
   --axis: #c2c2c2;
   --band: #e3e6ea;         /* historic lowest-highest */
+  --outside: #dc3c3d;      /* this year, outside the band */
   --this-year: #257de0;
   --compare-1: #f47230;
   --compare-2: #00b894;
@@ -86,6 +87,8 @@ h2 { font-size: 14px; font-weight: 500; color: var(--text-soft); }
 .gridline { stroke: var(--grid); }
 .limit { stroke: var(--text-soft); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .band { fill: var(--band); }
+.outside { fill: var(--outside); fill-opacity: 0.5; }
+.key.outside-key { opacity: 0.5; }
 .line { fill: none; stroke: var(--key); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .now .line { stroke-width: 3; }
 .many { --key: var(--many); }

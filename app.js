@@ -6,6 +6,7 @@ const TEXT = {
   noData: "Mätvärde saknas",
   months: ["jan", "feb", "mars", "apr", "maj", "juni", "juli", "aug", "sep", "okt", "nov", "dec"],
   many: "Valda tidigare år",
+  outside: "I år utanför tidigare nivåer",
   band: "Lägsta–högsta, tidigare år",
 };
 const ARROW = { up: "↑", down: "↓", stable: "→" };
@@ -113,6 +114,11 @@ function showYears() {
       ? [legendItem("var(--this-year)", thisYear), legendItem("var(--many)", TEXT.many)]
       : shownYears().map(s => legendItem(s.color, s.year))),
     legendItem("var(--band)", TEXT.band, true));
+  if (outsideBand(years[thisYear], band).length) {
+    const item = legendItem("var(--outside)", TEXT.outside, true);
+    item.firstChild.classList.add("outside-key");
+    $("legend").append(item);
+  }
 
   const table = $("table");
   const head = el("tr");
@@ -153,6 +159,13 @@ function drawChart() {
   }
   svgEl(svg, "text", { x: width - right, y: y(UPPER_LIMIT) - 7, "text-anchor": "end" }, "Övre gräns 420 m");
   svgEl(svg, "text", { x: width - right, y: y(LOWER_LIMIT) - 7, "text-anchor": "end" }, "Nedre gräns 418 m");
+
+  // Red areas where this year is outside the band
+  for (const area of outsideBand(years[thisYear], band)) {
+    const point = (day, level) => `${x(day).toFixed(1)},${y(level).toFixed(1)}`;
+    const there = area.map(p => point(p.day, p.line)), back = area.map(p => point(p.day, p.edge)).reverse();
+    svgEl(svg, "path", { class: "outside", d: `M${[...there, ...back].join("L")}Z` });
+  }
 
   // Months
   TEXT.months.forEach((month, i) => {

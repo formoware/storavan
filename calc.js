@@ -72,6 +72,23 @@ function dailyLevels(readings, maxGap) {
   return years;
 }
 
+// The parts of a year that lie outside the band, as a list of areas. Each area is a list of
+// { day, line, edge }: the year's level and the edge of the band that day.
+function outsideBand(days, band) {
+  const areas = [];
+  for (const [edge, pick] of [[band.low, Math.min], [band.high, Math.max]]) {
+    let area = [];
+    for (let day = 0; day <= 366; day++) {
+      if (days[day]) area.push({ day, edge: edge[day], line: pick(days[day].level, edge[day]) });
+      else {
+        if (area.length > 1 && area.some(p => p.line !== p.edge)) areas.push(area);
+        area = [];
+      }
+    }
+  }
+  return areas;
+}
+
 // Lowest and highest level for each day of the year, over all years before `currentYear`.
 // `low` and `high` are the smoothed edges to draw: each day is averaged with the days
 // around it, so sharp tips are cut slightly inside and dips are slightly filled.
