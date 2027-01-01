@@ -13,6 +13,7 @@ const ARROW = { up: "↑", down: "↓", stable: "→" };
 const LOWER_LIMIT = 418, UPPER_LIMIT = 420;
 const COLORS = 7;                        // with more years than this, all get the same color
 const OLD_AFTER_DAYS = 5;
+const TABLE_DAYS = 7;
 
 const $ = id => document.getElementById(id);
 let readings, years, band, thisYear;
@@ -123,8 +124,8 @@ function showYears() {
   const table = $("table");
   const head = el("tr");
   head.append(el("th", {}, "Datum"), el("th", {}, "Nivå (m ö.h.)"));
-  const shown = shownYears().map(s => s.year);
-  table.replaceChildren(head, ...readings.filter(r => shown.includes(r.date.slice(0, 4))).reverse().map(r => {
+  const firstDay = toIso(toTime(readings.at(-1).date) - (TABLE_DAYS - 1) * DAY);
+  table.replaceChildren(head, ...readings.filter(r => r.date >= firstDay).reverse().map(r => {
     const row = el("tr");
     row.append(el("td", {}, longDate(r.date)), el("td", {}, metres(r.level)));
     return row;
